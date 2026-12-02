@@ -233,11 +233,11 @@ jobs:
         run: |
           set -eu
           test "$(git hash-object vlib/v/driver/c_preprocessed_object_test.v)" = b89955dc9b8a5342d5b9f9f3a580122ffdd97a99
-          test "$(git hash-object vlib/v/driver/secure_command_test.v)" = d8d2dbf3002d08145fbc46ac8174b371922e10b8
+          test "$(git hash-object vlib/v/compiler_tests/secure_command_test.v)" = d8d2dbf3002d08145fbc46ac8174b371922e10b8
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/gen/fastc/tuple_integer_width_test.v
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/gen/fastc/target_native_prototype_test.v
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/driver/c_preprocessed_object_test.v
-          ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/driver/secure_command_test.v
+          ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/compiler_tests/secure_command_test.v
       - name: Test V fixed tests
         run: |
           export PATH="$RUNNER_TEMP/musl-cxx:$PATH"
