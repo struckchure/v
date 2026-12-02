@@ -1,0 +1,76 @@
+name: Diagnose historical musl FastC native context
+on:
+  push:
+    branches: [ci-investigate-musl-fastc-native-context-20261202]
+permissions:
+  contents: read
+jobs:
+  native-context:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [ba488bfc93a5d554815504fe496f39ded6e1b10c, 26dcf9e474007a845354d4c428431639796864dd]
+    container:
+      image: thevlang/vlang:ubuntu-build@sha256:6bdb6206d0523c91b4ffeccd7eacecad41c2c9621a3f02da87ace639fd6e5255
+      env:
+        V_CI_UBUNTU_MUSL: '1'
+        VFLAGS: -cc musl-gcc -gc none -d use_bundled_libgc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - name: Build the exact historical or current compiler
+        shell: bash
+        env:
+          EXPECTED: ${{ matrix.revision }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$(pwd -P)"
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git hash-object vlib/v/gen/fastc/target_native_prototype_test.v)" = 801c09b8180604da6f12e0bc43d5a617097d9eb1
+          test "$(git hash-object vlib/v/gen/fastc/native_context_notd_v3_no_parallel.v)" = aa08fa68bedbf6a5a21c9f39ee8deae9c0b8f8ca
+          test "$(git hash-object vlib/v/gen/fastc/native_context_d_v3_no_parallel.v)" = a3126fc773a777bfcda3f38674607b786e0b6e39
+          echo "$VFLAGS"
+          musl-gcc --version
+          make -j4
+          ./v -prod -cg -o v cmd/v
+          ./v version
+      - name: Replay unchanged fixture and isolate each test with and without parallel context
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=vlib/v/gen/fastc/target_native_prototype_test.v
+          mkdir -p "$RUNNER_TEMP/native-context"
+          logs="$RUNNER_TEMP/native-context"
+          status=0
+          run_case() {
+            local label=$1
+            shift
+            local rc=0
+            echo "BEGIN $label $(date -u +%FT%TZ)"
+            timeout 240 ./v "$@" > "$logs/$label.log" 2>&1 || rc=$?
+            cat "$logs/$label.log"
+            echo "END $label exit=$rc $(date -u +%FT%TZ)"
+            printf '%s\t%s\n' "$label" "$rc" >> "$logs/results.tsv"
+            if [ "$rc" -ne 0 ]; then status=1; fi
+          }
+          for attempt in 1 2 3; do
+            run_case "original-$attempt" -cc musl-gcc -gc none -d use_bundled_libgc -silent "$fixture"
+          done
+          mapfile -t tests < <(sed -n 's/^fn \(test_[A-Za-z0-9_]*\)().*/\1/p' "$fixture")
+          test "${#tests[@]}" -eq 7
+          for test_name in "${tests[@]}"; do
+            run_case "parallel-$test_name" -cc musl-gcc -gc none -d use_bundled_libgc -stats -run-only "$test_name" "$fixture"
+            run_case "serial-$test_name" -cc musl-gcc -gc none -d use_bundled_libgc -d v3_no_parallel -stats -run-only "$test_name" "$fixture"
+          done
+          cat "$logs/results.tsv"
+          test "$(git hash-object "$fixture")" = 801c09b8180604da6f12e0bc43d5a617097d9eb1
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fastc-native-context-${{ matrix.revision }}
+          path: ${{ runner.temp }}/native-context/
