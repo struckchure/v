@@ -85,8 +85,9 @@ jobs:
           echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
       - name: All code is formatted
         run: ./v -silent test-cleancode
+      # Preserve the original job fact used by existing vtest build constraints.
       - name: Test V fixed tests
-        run: ./v -silent test-self vlib
+        run: GITHUB_JOB=docker-ubuntu-musl VTEST_HIDE_SKIP=0 ./v -silent test-self vlib
 
   current-full-musl:
     runs-on: ubuntu-24.04
@@ -238,7 +239,8 @@ jobs:
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/gen/fastc/target_native_prototype_test.v
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/driver/c_preprocessed_object_test.v
           ./v -cc musl-gcc -gc none -d use_bundled_libgc -stats vlib/v/compiler_tests/secure_command_test.v
+      # Preserve the original job fact used by existing vtest build constraints.
       - name: Test V fixed tests
         run: |
           export PATH="$RUNNER_TEMP/musl-cxx:$PATH"
-          ./v -silent test-self vlib
+          GITHUB_JOB=docker-ubuntu-musl VTEST_HIDE_SKIP=0 ./v -silent test-self vlib
