@@ -69,6 +69,44 @@ jobs:
           cat "$logs/results.tsv"
           test "$(git hash-object "$fixture")" = 801c09b8180604da6f12e0bc43d5a617097d9eb1
           exit "$status"
+      - name: Stress the exact fixture binary and replay the four-worker FastC harness
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=vlib/v/gen/fastc/target_native_prototype_test.v
+          test "$(git hash-object "$fixture")" = 801c09b8180604da6f12e0bc43d5a617097d9eb1
+          logs="$RUNNER_TEMP/native-context"
+          mkdir -p "$logs"
+          status=0
+          for mode in default serial; do
+            flags=()
+            if [ "$mode" = serial ]; then flags=(-d v3_no_parallel); fi
+            exe="$RUNNER_TEMP/native-context-$mode"
+            ./v -cc musl-gcc -gc none -d use_bundled_libgc "${flags[@]}" -stats -skip-running -o "$exe" "$fixture" > "$logs/build-$mode.log" 2>&1
+            test -x "$exe"
+            sha256sum "$exe"
+            # Keep the exact same binary for all repetitions. A failure is evidence,
+            # not a reason to stop collecting the remaining cases.
+            for attempt in $(seq 1 50); do
+              rc=0
+              timeout 60 "$exe" > "$logs/stress-$mode-$attempt.log" 2>&1 || rc=$?
+              printf '%s\t%s\t%s\n' "$mode" "$attempt" "$rc" | tee -a "$logs/stress.tsv"
+              if [ "$rc" -ne 0 ]; then
+                cat "$logs/stress-$mode-$attempt.log"
+                status=1
+              fi
+            done
+          done
+          # Original run had four test workers. Keep the original test-self driver
+          # and flags, scope this diagnostic to the FastC directory, show successes.
+          rc=0
+          VJOBS=4 VTEST_HIDE_OK=0 timeout 1800 ./v -silent test-self vlib/v/gen/fastc > "$logs/fastc-harness.log" 2>&1 || rc=$?
+          cat "$logs/fastc-harness.log"
+          printf 'harness\t%s\n' "$rc" | tee -a "$logs/stress.tsv"
+          if [ "$rc" -ne 0 ]; then status=1; fi
+          test "$(git hash-object "$fixture")" = 801c09b8180604da6f12e0bc43d5a617097d9eb1
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
