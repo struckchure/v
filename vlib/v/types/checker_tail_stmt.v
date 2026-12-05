@@ -22916,7 +22916,7 @@ fn (tc &TypeChecker) c_type_uncached(t &Type) string {
 		return naming.c_name(t.name())
 	}
 	if t is Enum {
-		return 'int'
+		return tc.enum_c_type(t)
 	}
 	if t is SumType {
 		return naming.c_name(t.name())
@@ -22964,6 +22964,40 @@ fn (tc &TypeChecker) c_type_uncached(t &Type) string {
 		return 'multi_return_${parts.join('_')}'
 	}
 	return 'int'
+}
+
+// EnumBacking is the `as` type of an enum (`enum E as u8`) and the name of its
+// C typedef.
+struct EnumBacking {
+	backing_type u32
+	c_name       string
+}
+
+fn (mut tc TypeChecker) register_enum_backing(name_id u32, backing_type u32) {
+	name := flat.source_type_name(name_id)
+	c_name := if !flat.source_type_shape(name_id).has(.dotted) && tc.cur_module in ['', 'main'] {
+		naming.c_name('main.${name}')
+	} else {
+		naming.c_name(name)
+	}
+	tc.enum_backings[name_id] = EnumBacking{
+		backing_type: backing_type
+		c_name:       c_name
+	}
+}
+
+// enum_c_type returns the C type of an enum value. Enums are C `int`, except an
+// enum whose backing type is stored as something else (`enum E as u8`,
+// `enum E as u64`): that one is its own typedef everywhere, so parameters,
+// locals, fields, pointers and function types agree. With `int`, `&e` of a
+// `u8` enum parameter was an `int*`, a `&E` pointer read and wrote 4 bytes of
+// 1 byte storage, and function pointers truncated 64 bit values.
+fn (tc &TypeChecker) enum_c_type(t Enum) string {
+	backing := tc.enum_backings[t.source_type_id()] or { return 'int' }
+	if tc.c_type(tc.parse_type(backing.backing_type)) in ['int', 'i32'] {
+		return 'int'
+	}
+	return backing.c_name
 }
 
 fn (tc &TypeChecker) c_struct_type_name(name_id u32) string {

@@ -1305,6 +1305,7 @@ pub mut:
 	sum_generic_params                    map[u32][]u32 // generic sum type base name -> type-param spelling IDs (e.g. Tree -> [T])
 	enum_names                            map[u32]bool
 	enum_fields                           map[u32][]string
+	enum_backings                         map[u32]EnumBacking
 	flag_enums                            map[u32]bool
 	interface_names                       map[u32]bool
 	interface_generic_params              map[u32][]u32
@@ -1837,6 +1838,7 @@ pub fn TypeChecker.new(a &flat.FlatAst) TypeChecker {
 		sum_generic_params:                      map[u32][]u32{}
 		enum_names:                              map[u32]bool{}
 		enum_fields:                             map[u32][]string{}
+		enum_backings:                           map[u32]EnumBacking{}
 		flag_enums:                              map[u32]bool{}
 		interface_names:                         map[u32]bool{}
 		interface_generic_params:                map[u32][]u32{}
@@ -2011,6 +2013,7 @@ fn (tc &TypeChecker) fork_program_view(ast &flat.FlatAst, direct_dependencies_by
 		sum_generic_params:                    tc.sum_generic_params
 		enum_names:                            tc.enum_names
 		enum_fields:                           tc.enum_fields
+		enum_backings:                         tc.enum_backings
 		flag_enums:                            tc.flag_enums
 		interface_names:                       tc.interface_names
 		interface_generic_params:              tc.interface_generic_params
@@ -2439,6 +2442,7 @@ pub fn (mut tc TypeChecker) clone_transform_metadata_owned() {
 	tc.sum_generic_params = clone_owned_id_list_map(tc.sum_generic_params)
 	tc.enum_names = tc.enum_names.clone()
 	tc.enum_fields = clone_owned_source_type_string_list_map(tc.enum_fields)
+	tc.enum_backings = tc.enum_backings.clone()
 	tc.flag_enums = tc.flag_enums.clone()
 	tc.interface_names = tc.interface_names.clone()
 	tc.interface_generic_params = clone_owned_id_list_map(tc.interface_generic_params)
@@ -5193,6 +5197,9 @@ fn (mut tc TypeChecker) collect_pass1(a &flat.FlatAst, entries []i32, parallel_d
 					}
 				}
 				tc.enum_fields[qn_id] = fields
+				if node.enum_backing_type_id() != 0 {
+					tc.register_enum_backing(qn_id, node.enum_backing_type_id())
+				}
 				if node.typ_text() == 'flag' {
 					tc.flag_enums[qn_id] = true
 				}
